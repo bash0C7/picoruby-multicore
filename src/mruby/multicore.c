@@ -8,7 +8,7 @@
 static mrb_value
 mrb_multicore__start(mrb_state *mrb, mrb_value self)
 {
-  return mrb_fixnum_value(MULTICORE_start());
+  return mrb_int_value(mrb, MULTICORE_start());
 }
 
 static mrb_value
@@ -33,14 +33,14 @@ mrb_multicore__submit(mrb_state *mrb, mrb_value self)
   char name_buf[MC_NAME_MAX];
   mrb_get_args(mrb, "ss", &name, &name_len, &in, &in_len);
   if (name_len >= MC_NAME_MAX) {
-    return mrb_fixnum_value(MULTICORE_E_UNKNOWN);
+    return mrb_int_value(mrb, MULTICORE_E_UNKNOWN);
   }
   memcpy(name_buf, name, (size_t)name_len);
   name_buf[name_len] = '\0';
   if (in_len > MULTICORE_IN_CAP) {
-    return mrb_fixnum_value(MULTICORE_E_INPUT_TOO_BIG);
+    return mrb_int_value(mrb, MULTICORE_E_INPUT_TOO_BIG);
   }
-  return mrb_fixnum_value(MULTICORE_submit(name_buf, (const uint8_t *)in, (int32_t)in_len));
+  return mrb_int_value(mrb, MULTICORE_submit(name_buf, (const uint8_t *)in, (int32_t)in_len));
 }
 
 static mrb_value
@@ -48,7 +48,7 @@ mrb_multicore__poll(mrb_state *mrb, mrb_value self)
 {
   mrb_int job;
   mrb_get_args(mrb, "i", &job);
-  return mrb_fixnum_value(MULTICORE_poll((int32_t)job));
+  return mrb_int_value(mrb, MULTICORE_poll((int32_t)job));
 }
 
 /* _result(job) -> [status, bytes] (and the job's slot is freed), or nil */
@@ -63,7 +63,7 @@ mrb_multicore__result(mrb_state *mrb, mrb_value self)
     return mrb_nil_value();
   }
   mrb_value ary = mrb_ary_new_capa(mrb, 2);
-  mrb_ary_push(mrb, ary, mrb_fixnum_value(status));
+  mrb_ary_push(mrb, ary, mrb_int_value(mrb, status));
   mrb_ary_push(mrb, ary, mrb_str_new(mrb, (const char *)data, len));
   MULTICORE_release((int32_t)job);
   return ary;
@@ -108,16 +108,16 @@ static mrb_value
 mrb_multicore__limits(mrb_state *mrb, mrb_value self)
 {
   mrb_value ary = mrb_ary_new_capa(mrb, 3);
-  mrb_ary_push(mrb, ary, mrb_fixnum_value(MULTICORE_in_cap()));
-  mrb_ary_push(mrb, ary, mrb_fixnum_value(MULTICORE_out_cap()));
-  mrb_ary_push(mrb, ary, mrb_fixnum_value(MULTICORE_queue_depth()));
+  mrb_ary_push(mrb, ary, mrb_int_value(mrb, MULTICORE_in_cap()));
+  mrb_ary_push(mrb, ary, mrb_int_value(mrb, MULTICORE_out_cap()));
+  mrb_ary_push(mrb, ary, mrb_int_value(mrb, MULTICORE_queue_depth()));
   return ary;
 }
 
 static mrb_value
 mrb_multicore__now_ms(mrb_state *mrb, mrb_value self)
 {
-  return mrb_fixnum_value((mrb_int)MULTICORE_now_ms());
+  return mrb_int_value(mrb, (mrb_int)MULTICORE_now_ms());
 }
 
 /* _f2s(float) -> the 8 bytes of its float64, big endian */
