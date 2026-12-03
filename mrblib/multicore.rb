@@ -7,13 +7,16 @@
 #   Multicore.open { |mc| mc.run(:dbl, [1.5]) }   # releases the core on the way out
 #
 # The kernels are native functions a build registers in a table (see
-# include/multicore.h). This layer turns the arguments into MessagePack bytes,
-# hands them to the worker, and turns the reply back into a Ruby value. The C
-# glue never raises; every failure becomes a Multicore::Error here.
+# include/multicore.h). This layer turns the arguments into MessagePack bytes
+# with picoruby-msgpack, hands them to the worker, and turns the reply back
+# into a Ruby value. The C glue never raises; every failure becomes a
+# Multicore::Error here.
 #
-# Written for both VMs, so it stays inside the mruby/c subset: no
-# defined?, Hash#fetch, inline rescue, proc, lambda, String#unpack, Class.new,
-# Array#concat or **opts, while loops, and explicit requires.
+# Written for both VMs, so it stays inside the mruby/c subset: while loops and
+# explicit requires, with no defined?, Hash#fetch, inline rescue, proc, lambda,
+# String#unpack, Class.new, Array#concat or **opts.
+require 'msgpack'
+
 class Multicore
   class Error < StandardError
   end
@@ -39,269 +42,6 @@ class Multicore
   end
 
   DEFAULT_TIMEOUT_MS = 10_000
-
-  # Value tree -> MessagePack. Float is always float64, Symbol is a str, Hash is a map.
-  class Encoder
-    def initialize(mc)
-      @mc = mc
-      @buf = ""
-    end
-
-    def bytes
-      @buf
-    end
-
-    def byte(n)
-      @buf << n.chr
-    end
-
-    def uint(n, width)
-      i = width - 1
-      while i >= 0
-        byte((n >> (8 * i)) & 0xff)
-        i -= 1
-      end
-    end
-
-    def head(n, fix, wide16, wide32)
-      if n < 16
-        byte(fix | n)
-      elsif n < 65536
-        byte(wide16)
-        uint(n, 2)
-      else
-        byte(wide32)
-        uint(n, 4)
-      end
-    end
-
-    def int(v)
-      if v >= 0 && v <= 127
-        byte(v)
-      elsif v < 0 && v >= -32
-        byte(v & 0xff)
-      elsif v >= -128 && v <= 127
-        byte(0xd0)
-        uint(v, 1)
-      elsif v >= -32768 && v <= 32767
-        byte(0xd1)
-        uint(v, 2)
-      elsif v >= -2147483648 && v <= 2147483647
-        byte(0xd2)
-        uint(v, 4)
-      else
-        byte(0xd3)
-        uint(v, 8)
-      end
-    end
-
-    def str(s)
-      n = s.bytesize
-      if n < 32
-        byte(0xa0 | n)
-      elsif n < 256
-        byte(0xd9)
-        uint(n, 1)
-      elsif n < 65536
-        byte(0xda)
-        uint(n, 2)
-      else
-        byte(0xdb)
-        uint(n, 4)
-      end
-      @buf << s
-    end
-
-    def array(a)
-      head(a.length, 0x90, 0xdc, 0xdd)
-      i = 0
-      while i < a.length
-        encode(a[i])
-        i += 1
-      end
-    end
-
-    def hash(h)
-      ks = h.keys
-      head(ks.length, 0x80, 0xde, 0xdf)
-      i = 0
-      while i < ks.length
-        encode(ks[i])
-        encode(h[ks[i]])
-        i += 1
-      end
-    end
-
-    def encode(obj)
-      if obj.nil?
-        byte(0xc0)
-      elsif obj == true
-        byte(0xc3)
-      elsif obj == false
-        byte(0xc2)
-      elsif obj.is_a?(Integer)
-        int(obj)
-      elsif obj.is_a?(Float)
-        byte(0xcb)
-        @buf << @mc._f2s(obj)
-      elsif obj.is_a?(String)
-        str(obj)
-      elsif obj.is_a?(Symbol)
-        str(obj.to_s)
-      elsif obj.is_a?(Array)
-        array(obj)
-      elsif obj.is_a?(Hash)
-        hash(obj)
-      else
-        raise Multicore::TypeError, "a #{obj.class} cannot be passed to a kernel"
-      end
-    end
-  end
-
-  # MessagePack -> value tree. Reads float32 as well as float64; str and bin
-  # both come back as a String, map keys as they are on the wire. Types turns
-  # Strings into Symbols afterwards where the kernel's signature says Symbol.
-  class Decoder
-    def initialize(mc, bytes)
-      @mc = mc
-      @s = bytes
-      @i = 0
-    end
-
-    def finished?
-      @i == @s.bytesize
-    end
-
-    def need(n)
-      if @i + n > @s.bytesize
-        raise Multicore::Error, "the kernel's reply is cut short"
-      end
-    end
-
-    def uint(n)
-      need(n)
-      v = 0
-      k = 0
-      while k < n
-        v = (v << 8) | @s.getbyte(@i)
-        @i += 1
-        k += 1
-      end
-      v
-    end
-
-    def sint(n)
-      v = uint(n)
-      if v >= (1 << (8 * n - 1))
-        v -= (1 << (8 * n))
-      end
-      v
-    end
-
-    def int64(signed)
-      hi = uint(4)
-      lo = uint(4)
-      if hi >= 0x80000000
-        raise Multicore::RangeError, "the kernel returned an Integer outside the Integer range" unless signed
-        hi -= 0x100000000
-      end
-      (hi << 32) | lo
-    end
-
-    def str(n)
-      need(n)
-      s = @s.byteslice(@i, n)
-      @i += n
-      s
-    end
-
-    def float(n)
-      need(n)
-      f = @mc._s2f(@s.byteslice(@i, n))
-      @i += n
-      f
-    end
-
-    def array(n)
-      a = []
-      i = 0
-      while i < n
-        a << read
-        i += 1
-      end
-      a
-    end
-
-    def hash(n)
-      h = {}
-      i = 0
-      while i < n
-        k = read
-        h[k] = read
-        i += 1
-      end
-      h
-    end
-
-    def read
-      need(1)
-      t = @s.getbyte(@i)
-      @i += 1
-      if t <= 0x7f
-        t
-      elsif t >= 0xe0
-        t - 256
-      elsif t >= 0xa0 && t <= 0xbf
-        str(t & 0x1f)
-      elsif t >= 0x90 && t <= 0x9f
-        array(t & 0x0f)
-      elsif t >= 0x80 && t <= 0x8f
-        hash(t & 0x0f)
-      elsif t == 0xc0
-        nil
-      elsif t == 0xc2
-        false
-      elsif t == 0xc3
-        true
-      elsif t == 0xca
-        float(4)
-      elsif t == 0xcb
-        float(8)
-      elsif t == 0xcc
-        uint(1)
-      elsif t == 0xcd
-        uint(2)
-      elsif t == 0xce
-        uint(4)
-      elsif t == 0xcf
-        int64(false)
-      elsif t == 0xd0
-        sint(1)
-      elsif t == 0xd1
-        sint(2)
-      elsif t == 0xd2
-        sint(4)
-      elsif t == 0xd3
-        int64(true)
-      elsif t == 0xd9 || t == 0xc4
-        str(uint(1))
-      elsif t == 0xda || t == 0xc5
-        str(uint(2))
-      elsif t == 0xdb || t == 0xc6
-        str(uint(4))
-      elsif t == 0xdc
-        array(uint(2))
-      elsif t == 0xdd
-        array(uint(4))
-      elsif t == 0xde
-        hash(uint(2))
-      elsif t == 0xdf
-        hash(uint(4))
-      else
-        raise Multicore::Error, "the kernel's reply holds an unsupported MessagePack type"
-      end
-    end
-  end
 
   # Reads the RETURN type of an RBS method type ("(Array[Symbol]) -> Hash[Symbol, Float]")
   # and keeps only where a Symbol sits in it, as a tree:
@@ -545,11 +285,11 @@ class Multicore
       data = r[1]
       if status >= 0
         begin
-          d = Multicore::Decoder.new(@mc, data)
-          @value = Multicore::Types.convert(d.read, Multicore::Types.for_signature(@mc._signature(@name)))
-          unless d.finished?
-            @error = Multicore::Error.new("the reply of #{@name} has bytes left over")
-          end
+          @value = Multicore::Types.convert(MessagePack.unpack(data), Multicore::Types.for_signature(@mc._signature(@name)))
+        rescue MessagePack::UnpackError => e
+          @error = Multicore::Error.new("the reply of #{@name} is not valid MessagePack: #{e.message}")
+        rescue ::RangeError
+          @error = Multicore::RangeError.new("#{@name} returned an Integer outside the Integer range")
         rescue => e
           @error = e
         end
@@ -633,9 +373,13 @@ class Multicore
       listed = names.empty? ? "no kernel is registered" : "registered: #{names}"
       raise Multicore::UnknownKernel, "unknown kernel #{n} (#{listed})"
     end
-    enc = Multicore::Encoder.new(self)
-    enc.array(args)
-    bytes = enc.bytes
+    begin
+      bytes = MessagePack.pack(args)
+    rescue ::TypeError => e
+      raise Multicore::TypeError, "the arguments of #{n} cannot be sent: #{e.message}"
+    rescue ::RangeError => e
+      raise Multicore::RangeError, "the arguments of #{n} cannot be sent: #{e.message}"
+    end
     if bytes.bytesize > _limits[0]
       raise Multicore::InputTooLarge, "the arguments of #{n} take #{bytes.bytesize} bytes; the input buffer holds #{_limits[0]}"
     end

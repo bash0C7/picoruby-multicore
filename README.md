@@ -20,10 +20,10 @@ a CRuby oracle before it ever reaches a board — not a second Ruby VM running
 somewhere you can't see it.
 
 > **Status.** The Ruby API and the C contract are settled. The `host` port is
-> tested on both VMs. The `esp32` port (M5Stack Chain DualKey) and the
-> `rp2040` port (Raspberry Pi Pico 2 W) are both verified on hardware: every
-> argument/return type pattern, `spawn`, `open`, and every exception matches a
-> CRuby oracle exactly.
+> tested on the mruby VM, the mruby/c VM, and the 32-bit mruby VM with
+> `mruby-bigint`. Checking the `esp32` port (M5Stack Chain DualKey) and the
+> `rp2040` port (Raspberry Pi Pico 2 W) against a CRuby oracle on hardware is
+> tracked in [#1](https://github.com/bash0C7/picoruby-multicore/issues/1).
 
 ## Installation
 
@@ -41,7 +41,8 @@ source list on RP2350) rather than to libmruby.
 
 ## Dependencies
 
-None besides PicoRuby itself. Works on both mruby and mruby/c builds.
+[picoruby-msgpack](https://github.com/bash0C7/picoruby-msgpack), which `mrbgem.rake` pulls in. Works on
+both mruby and mruby/c builds.
 
 ## Usage
 
@@ -169,16 +170,14 @@ fib(40) => 102334155
 ```
 
 The worker started on core 1 for this call and freed its job slot afterward; `Multicore.run` blocked
-the calling task until the value came back. Every kernel in this walkthrough's family (numeric, String,
-Symbol, Array, Hash, `spawn`, `open`, and the `Multicore::KernelError` / `TypeError` / `RangeError`
-paths) has been run this way on this hardware and every value matched a CRuby oracle exactly.
+the calling task until the value came back.
 
 ## Types
 
 | Ruby | Wire | Comes back as |
 |---|---|---|
 | `nil`, `true`, `false` | nil, bool | the same |
-| Integer | int (shortest signed form) | Integer |
+| Integer | the narrowest int / uint, as the CRuby `msgpack` gem writes it | Integer |
 | Float | float64 (always) | Float; a float32 reply is read too |
 | String | str (raw bytes, UTF-8 or not, NUL allowed) | String |
 | Symbol | str | Symbol where the kernel's return type says Symbol (see below), else String |
@@ -195,16 +194,20 @@ leaves the result as the wire delivered it. Arguments need nothing: a Symbol arg
 Anything else (a Range, your own class) raises `Multicore::TypeError` before
 the worker is touched.
 
-Floats keep every bit, including `-0.0`, infinities and subnormals. NaN keeps its NaN-ness but not its
-payload: on mruby the VM itself stamps a serial number into the payload of each NaN it creates.
+Floats keep every bit, including `-0.0`, infinities and subnormals, except on R2P2's mruby/c firmware
+for Pico 2 W, where a subnormal Float is sent as zero
+([bash0C7/picoruby-msgpack#1](https://github.com/bash0C7/picoruby-msgpack/issues/1)). Every NaN is
+sent as the quiet NaN `0x7ff8000000000000`.
 
 ### Integer width
 
 The kernel's Integer is the width spinel gives it: 8 bytes on a host, 4 bytes
-on an MCU. The VMs' Integer is 64 bits wide on every target. The Ruby side never
-narrows or checks a value: the kernel answers status `-4` for an Integer that
-does not fit its width, and that becomes `Multicore::RangeError`. A kernel's
-result is always in the kernel's range, so it fits.
+on an MCU. An argument outside MessagePack's range (int64 and uint64) raises
+`Multicore::RangeError` before the worker is touched. Inside it, the kernel
+answers status `-4` for an Integer that does not fit its width, and that also
+becomes `Multicore::RangeError`. A result the VM's Integer cannot hold raises
+`Multicore::RangeError` too; on the mruby VM with `mruby-bigint` it comes back
+as a Bignum instead.
 
 ## Exceptions
 
@@ -220,7 +223,7 @@ reaches Ruby.
 | `Multicore::InputTooLarge` | the encoded arguments do not fit the input buffer |
 | `Multicore::OutputTooLarge` | the result does not fit the output buffer |
 | `Multicore::TypeError` | an argument is not the type in the kernel's signature, or a value cannot be sent |
-| `Multicore::RangeError` | an Integer does not fit the kernel's Integer width |
+| `Multicore::RangeError` | an Integer does not fit MessagePack's range, the kernel's Integer width, or (in a result) the VM's Integer |
 | `Multicore::KernelError` | the kernel raised; the message carries the kernel's name and the message its `error_message` returns ("the kernel raised" when the entry has none) |
 | `Multicore::Timeout` | no result within `timeout_ms` (the core stopped, the heap ran out and the kernel exited, ...), or `close` while a kernel is still running |
 
@@ -229,7 +232,10 @@ reaches Ruby.
 - `Multicore.run` reads `timeout_ms` from a trailing `{ timeout_ms: n }` Hash (mruby/c cannot tell a Hash
   argument from keywords when a method also takes `*args`). A Hash argument whose only key is
   `:timeout_ms` is therefore read as the option and cannot be the last argument.
-- A NaN result keeps its NaN-ness but not its payload bits (see Types).
+- Every NaN is sent as the quiet NaN `0x7ff8000000000000`, and on R2P2's mruby/c firmware for Pico 2 W
+  a subnormal Float is sent as zero (see Types).
+- On mruby/c, picoruby-msgpack's limits apply: a String over 65535 bytes, an Array over 65535
+  elements or a Hash over 32767 pairs cannot be sent or received.
 
 ## Build-time constants
 
@@ -304,10 +310,10 @@ it after such a call and hands the text to Ruby as the `Multicore::KernelError` 
 ## Layout
 
 ```
-mrblib/multicore.rb            Multicore, Job, the MessagePack Encoder / Decoder, the signature walker, the exceptions
+mrblib/multicore.rb            Multicore, Job, the signature walker, the exceptions
 include/multicore.h            C contract (build constants, kernel table, submit / poll / result)
 include/multicore_engine.h     job slots and the worker step, shared by every port
-src/multicore.c                per-VM dispatch (src/mruby/, src/mrubyc/) and the Float <-> bytes helpers
+src/multicore.c                per-VM dispatch (src/mruby/, src/mrubyc/)
 ports/host/                    pthread worker
 ports/esp32/                   FreeRTOS task on core 1
 ports/rp2040/                  pico-sdk core 1
@@ -320,11 +326,10 @@ The Ruby layer stays inside the mruby/c subset.
 
 ## Development
 
-The host tests run through the PicoRuby harness (picotest) on both VMs, with
-the pthread port and the fake kernels. `test/c/run.sh` builds `test/c/engine_test.c` against the host port
+The host tests run through the PicoRuby harness (picotest) on the mruby VM, the mruby/c VM and the
+32-bit mruby VM with `mruby-bigint`, with the pthread port and the fake kernels. `test/c/run.sh` builds `test/c/engine_test.c` against the host port
 and runs it under ThreadSanitizer and AddressSanitizer: start / close cycles, the allocation failure
-path and close while a kernel runs, with the host port counting live allocations. `esp32` and `rp2040`
-board behavior are both verified on hardware (see Status above).
+path and close while a kernel runs, with the host port counting live allocations.
 
 ## License
 

@@ -120,28 +120,6 @@ c_multicore__now_ms(mrbc_vm *vm, mrbc_value *v, int argc)
   SET_INT_RETURN((mrbc_int_t)MULTICORE_now_ms());
 }
 
-/* _f2s(float) -> the 8 bytes of its float64, big endian */
-static void
-c_multicore__f2s(mrbc_vm *vm, mrbc_value *v, int argc)
-{
-  uint8_t b[8];
-  double d = v[1].tt == MRBC_TT_FLOAT ? (double)v[1].d : (double)v[1].i;
-  mc_put_f64(d, b);
-  SET_RETURN(mrbc_string_new(vm, b, 8));
-}
-
-/* _s2f(bytes) -> Float from 8 (float64) or 4 (float32) big endian bytes, nil otherwise */
-static void
-c_multicore__s2f(mrbc_vm *vm, mrbc_value *v, int argc)
-{
-  double d;
-  if (!mc_get_float((const uint8_t *)mrbc_string_cstr(&v[1]), mrbc_string_size(&v[1]), &d)) {
-    SET_NIL_RETURN();
-    return;
-  }
-  SET_FLOAT_RETURN((mrbc_float_t)d);
-}
-
 void
 mrbc_multicore_init(mrbc_vm *vm)
 {
@@ -157,6 +135,4 @@ mrbc_multicore_init(mrbc_vm *vm)
   mrbc_define_method(vm, c, "_names", c_multicore__names);
   mrbc_define_method(vm, c, "_limits", c_multicore__limits);
   mrbc_define_method(vm, c, "_now_ms", c_multicore__now_ms);
-  mrbc_define_method(vm, c, "_f2s", c_multicore__f2s);
-  mrbc_define_method(vm, c, "_s2f", c_multicore__s2f);
 }

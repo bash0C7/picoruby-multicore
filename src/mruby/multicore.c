@@ -120,31 +120,6 @@ mrb_multicore__now_ms(mrb_state *mrb, mrb_value self)
   return mrb_fixnum_value((mrb_int)MULTICORE_now_ms());
 }
 
-/* _f2s(float) -> the 8 bytes of its float64, big endian */
-static mrb_value
-mrb_multicore__f2s(mrb_state *mrb, mrb_value self)
-{
-  mrb_float f;
-  uint8_t b[8];
-  mrb_get_args(mrb, "f", &f);
-  mc_put_f64((double)f, b);
-  return mrb_str_new(mrb, (const char *)b, 8);
-}
-
-/* _s2f(bytes) -> Float from 8 (float64) or 4 (float32) big endian bytes, nil otherwise */
-static mrb_value
-mrb_multicore__s2f(mrb_state *mrb, mrb_value self)
-{
-  const char *p;
-  mrb_int len;
-  double d;
-  mrb_get_args(mrb, "s", &p, &len);
-  if (!mc_get_float((const uint8_t *)p, (int)len, &d)) {
-    return mrb_nil_value();
-  }
-  return mrb_float_value(mrb, (mrb_float)d);
-}
-
 void
 mrb_picoruby_multicore_gem_init(mrb_state *mrb)
 {
@@ -162,8 +137,6 @@ mrb_picoruby_multicore_gem_init(mrb_state *mrb)
   mrb_define_method_id(mrb, c, MRB_SYM(_names), mrb_multicore__names, MRB_ARGS_NONE());
   mrb_define_method_id(mrb, c, MRB_SYM(_limits), mrb_multicore__limits, MRB_ARGS_NONE());
   mrb_define_method_id(mrb, c, MRB_SYM(_now_ms), mrb_multicore__now_ms, MRB_ARGS_NONE());
-  mrb_define_method_id(mrb, c, MRB_SYM(_f2s), mrb_multicore__f2s, MRB_ARGS_REQ(1));
-  mrb_define_method_id(mrb, c, MRB_SYM(_s2f), mrb_multicore__s2f, MRB_ARGS_REQ(1));
 }
 
 void

@@ -8,8 +8,7 @@
  *
  * The glue is thin and never raises: every method returns a status, a String
  * or nil, and mrblib/multicore.rb turns those into Ruby values and
- * Multicore::Error, so both VMs share one Ruby layer. Float <-> bytes lives
- * here because neither VM can convert a Float's bits from Ruby.
+ * Multicore::Error, so both VMs share one Ruby layer.
  */
 #include <string.h>
 
@@ -17,44 +16,6 @@
 
 #define MC_NAME_MAX 64
 #define MC_NAMES_MAX 512
-
-/* Float64 (or float32) big endian bytes <-> double. */
-static void
-mc_put_f64(double d, uint8_t out[8])
-{
-  uint64_t u;
-  int i;
-  memcpy(&u, &d, sizeof u);
-  for (i = 7; i >= 0; i--) {
-    out[i] = (uint8_t)(u & 0xff);
-    u >>= 8;
-  }
-}
-
-static bool
-mc_get_float(const uint8_t *p, int len, double *d)
-{
-  int i;
-  if (len == 8) {
-    uint64_t u = 0;
-    for (i = 0; i < 8; i++) {
-      u = (u << 8) | p[i];
-    }
-    memcpy(d, &u, sizeof u);
-    return true;
-  }
-  if (len == 4) {
-    uint32_t u = 0;
-    float f;
-    for (i = 0; i < 4; i++) {
-      u = (u << 8) | p[i];
-    }
-    memcpy(&f, &u, sizeof f);
-    *d = (double)f;
-    return true;
-  }
-  return false;
-}
 
 #if defined(PICORB_VM_MRUBY)
 #include "mruby/multicore.c"

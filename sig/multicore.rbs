@@ -43,18 +43,6 @@ class Multicore
     def self.convert: (untyped v, Array[untyped]? node) -> untyped
   end
 
-  class Encoder
-    def initialize: (Multicore mc) -> void
-    def bytes: () -> String
-    def encode: (untyped obj) -> untyped
-  end
-
-  class Decoder
-    def initialize: (Multicore mc, String bytes) -> void
-    def finished?: () -> bool
-    def read: () -> untyped
-  end
-
   def self.core: () -> Multicore
   def self.run: (Symbol | String name, *untyped args) -> untyped
   def self.spawn: (Symbol | String name, *untyped args) -> Job
@@ -85,6 +73,4 @@ class Multicore
   def _names: () -> String
   def _limits: () -> [Integer, Integer, Integer]
   def _now_ms: () -> Integer
-  def _f2s: (Float f) -> String
-  def _s2f: (String bytes) -> Float?
 end

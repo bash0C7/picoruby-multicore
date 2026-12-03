@@ -5,6 +5,8 @@ MRuby::Gem::Specification.new('picoruby-multicore') do |spec|
 
   spec.require_name = 'multicore'
 
+  spec.add_dependency 'picoruby-msgpack', github: 'bash0C7/picoruby-msgpack', branch: 'main'
+
   spec.cc.include_paths << "#{dir}/include"
 
   # ports/<board>/multicore.c needs the board SDK's include paths, so the
