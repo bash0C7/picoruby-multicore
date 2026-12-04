@@ -4,7 +4,7 @@
  * include paths, so it must not include any SDK header. The worker (the
  * MULTICORE_* functions declared in include/multicore.h) lives in
  * ports/<board>/multicore.c and is compiled by the board's firmware build
- * definition (the host port is compiled here).
+ * definition (the posix port is compiled here).
  *
  * The glue is thin and never raises: every method returns a status, a String
  * or nil, and mrblib/multicore.rb turns those into Ruby values and

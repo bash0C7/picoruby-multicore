@@ -1,11 +1,11 @@
-/* host port: a pthread worker. The kernel really runs on another core, so the
+/* posix port: a pthread worker. The kernel really runs on another core, so the
  * host tests exercise the same submit / poll / result path the boards use.
  *
- * MULTICORE_HOST_CORE_BUSY=1 in the environment (any other value clears it) makes MULTICORE_start report
+ * MULTICORE_POSIX_CORE_BUSY=1 in the environment (any other value clears it) makes MULTICORE_start report
  * that the core is taken, the way a board reports it when another user holds
- * core 1. MULTICORE_HOST_FAIL_ALLOC=n (n >= 1) makes the n-th allocation of the next start fail
+ * core 1. MULTICORE_POSIX_FAIL_ALLOC=n (n >= 1) makes the n-th allocation of the next start fail
  * (start then reports MULTICORE_NO_MEMORY). The allocator counts live allocations and can fail one
- * allocation once (multicore_host_fail_after), so the tests can check for leaks and for the failure
+ * allocation once (multicore_posix_fail_after), so the tests can check for leaks and for the failure
  * path at every step. */
 #define _POSIX_C_SOURCE 200809L
 #include <pthread.h>
@@ -25,7 +25,7 @@ static pthread_t thread;
 #define STOP_WAIT_MS 2000
 
 static void
-host_wake(void)
+posix_wake(void)
 {
   pthread_mutex_lock(&mu);
   wake_pending = true;
@@ -37,7 +37,7 @@ static int live_allocs;
 static int fail_after = -1;  /* fail the allocation after this many more succeed, once; -1 never */
 
 static void *
-host_malloc(size_t n)
+posix_malloc(size_t n)
 {
   if (fail_after == 0) {
     fail_after = -1;
@@ -54,7 +54,7 @@ host_malloc(size_t n)
 }
 
 static void
-host_free(void *p)
+posix_free(void *p)
 {
   if (p != NULL) {
     __atomic_sub_fetch(&live_allocs, 1, __ATOMIC_SEQ_CST);
@@ -63,26 +63,26 @@ host_free(void *p)
 }
 
 int
-multicore_host_live_allocs(void)
+multicore_posix_live_allocs(void)
 {
   return __atomic_load_n(&live_allocs, __ATOMIC_SEQ_CST);
 }
 
 void
-multicore_host_fail_after(int n)
+multicore_posix_fail_after(int n)
 {
   fail_after = n;
 }
 
-#define MC_MALLOC(n) host_malloc(n)
-#define MC_FREE(p) host_free(p)
-#define MC_WAKE() host_wake()
+#define MC_MALLOC(n) posix_malloc(n)
+#define MC_FREE(p) posix_free(p)
+#define MC_WAKE() posix_wake()
 #include "../../include/multicore_engine.h"
 
 static bool
 core_busy_requested(void)
 {
-  const char *v = getenv("MULTICORE_HOST_CORE_BUSY");
+  const char *v = getenv("MULTICORE_POSIX_CORE_BUSY");
   return v != NULL && v[0] == '1';
 }
 
@@ -133,8 +133,8 @@ MULTICORE_start(void)
   if (core_busy_requested()) {
     return MULTICORE_CORE_BUSY;
   }
-  if (getenv("MULTICORE_HOST_FAIL_ALLOC") != NULL && atoi(getenv("MULTICORE_HOST_FAIL_ALLOC")) > 0) {
-    fail_after = atoi(getenv("MULTICORE_HOST_FAIL_ALLOC")) - 1;
+  if (getenv("MULTICORE_POSIX_FAIL_ALLOC") != NULL && atoi(getenv("MULTICORE_POSIX_FAIL_ALLOC")) > 0) {
+    fail_after = atoi(getenv("MULTICORE_POSIX_FAIL_ALLOC")) - 1;
   }
   if (!mc_alloc_slots()) {
     return MULTICORE_NO_MEMORY;

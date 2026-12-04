@@ -8,8 +8,8 @@
 
 #include "multicore.h"
 
-extern int multicore_host_live_allocs(void);
-extern void multicore_host_fail_after(int n);
+extern int multicore_posix_live_allocs(void);
+extern void multicore_posix_fail_after(int n);
 
 /* the slot array, then an input and an output buffer per slot */
 #define BLOCKS (1 + 2 * MULTICORE_QUEUE_DEPTH)
@@ -34,13 +34,13 @@ main(void)
 {
   int round, i;
 
-  CHECK(multicore_host_live_allocs() == 0);
+  CHECK(multicore_posix_live_allocs() == 0);
 
   /* start / submit / forget / stop cycles: nothing is held between cycles, one block while running */
   for (round = 0; round < 200; round++) {
     int32_t ids[MULTICORE_QUEUE_DEPTH];
     CHECK(MULTICORE_start() == MULTICORE_OK);
-    CHECK(multicore_host_live_allocs() == BLOCKS);
+    CHECK(multicore_posix_live_allocs() == BLOCKS);
     for (i = 0; i < MULTICORE_QUEUE_DEPTH; i++) {
       ids[i] = i % 2 ? MULTICORE_submit("stamp", stamp_in, 1) : MULTICORE_submit("add", add_in, 3);
       CHECK(ids[i] >= 0);
@@ -56,26 +56,26 @@ main(void)
       MULTICORE_release(ids[i]);
     }
     CHECK(MULTICORE_stop());
-    CHECK(multicore_host_live_allocs() == 0);
+    CHECK(multicore_posix_live_allocs() == 0);
     CHECK(MULTICORE_poll(ids[0]) == MULTICORE_JOB_UNKNOWN);  /* the slots are gone */
   }
 
   /* whichever allocation fails (first, each middle one, last), nothing stays allocated or running */
   for (i = 0; i < BLOCKS; i++) {
-    multicore_host_fail_after(i);
+    multicore_posix_fail_after(i);
     CHECK(MULTICORE_start() == MULTICORE_NO_MEMORY);
     CHECK(!MULTICORE_running());
-    CHECK(multicore_host_live_allocs() == 0);
+    CHECK(multicore_posix_live_allocs() == 0);
   }
-  multicore_host_fail_after(BLOCKS);  /* one past the last: the start succeeds */
+  multicore_posix_fail_after(BLOCKS);  /* one past the last: the start succeeds */
   CHECK(MULTICORE_start() == MULTICORE_OK);
-  CHECK(multicore_host_live_allocs() == BLOCKS);
+  CHECK(multicore_posix_live_allocs() == BLOCKS);
   CHECK(MULTICORE_stop());
-  CHECK(multicore_host_live_allocs() == 0);
-  multicore_host_fail_after(-1);
+  CHECK(multicore_posix_live_allocs() == 0);
+  multicore_posix_fail_after(-1);
   CHECK(MULTICORE_start() == MULTICORE_OK);
   CHECK(MULTICORE_stop());
-  CHECK(multicore_host_live_allocs() == 0);
+  CHECK(multicore_posix_live_allocs() == 0);
 
   /* close while a kernel runs: stop reports busy, the memory stays valid until the worker is done */
   CHECK(MULTICORE_start() == MULTICORE_OK);
@@ -84,12 +84,12 @@ main(void)
     CHECK(id >= 0);
     usleep(100000);  /* let the worker pick the job up */
     CHECK(!MULTICORE_stop());
-    CHECK(multicore_host_live_allocs() == BLOCKS);
+    CHECK(multicore_posix_live_allocs() == BLOCKS);
     CHECK(MULTICORE_start() == MULTICORE_CORE_BUSY);
-    CHECK(multicore_host_live_allocs() == BLOCKS);
+    CHECK(multicore_posix_live_allocs() == BLOCKS);
     sleep(1);
     CHECK(MULTICORE_stop());
-    CHECK(multicore_host_live_allocs() == 0);
+    CHECK(multicore_posix_live_allocs() == 0);
   }
 
   printf(failures ? "FAILED\n" : "ok\n");

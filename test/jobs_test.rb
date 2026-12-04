@@ -136,9 +136,9 @@ class JobsTest < Picotest::Test
   end
 
   def test_the_core_busy_status_raises_core_busy
-    ENV["MULTICORE_HOST_CORE_BUSY"] = "1"
+    ENV["MULTICORE_POSIX_CORE_BUSY"] = "1"
     e = failure { Multicore.run(:add, 1, 2) }
-    ENV["MULTICORE_HOST_CORE_BUSY"] = "0"
+    ENV["MULTICORE_POSIX_CORE_BUSY"] = "0"
     assert e.is_a?(Multicore::CoreBusy)
     assert_false Multicore.running?
   end

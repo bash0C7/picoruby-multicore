@@ -1,9 +1,9 @@
 # The job slots are heap-allocated while the worker runs and freed when it has stopped.
-# The host port counts its live allocations (:live_allocs answers it from the worker). The worker
+# The posix port counts its live allocations (:live_allocs answers it from the worker). The worker
 # holds 1 + 2 * queue depth blocks: the slot array and one input and one output buffer per slot.
 class MemoryTest < Picotest::Test
   def teardown
-    ENV["MULTICORE_HOST_FAIL_ALLOC"] = "0"
+    ENV["MULTICORE_POSIX_FAIL_ALLOC"] = "0"
     Multicore.close
   end
 
@@ -28,20 +28,20 @@ class MemoryTest < Picotest::Test
     end
   end
 
-  # MULTICORE_HOST_FAIL_ALLOC=n fails the n-th allocation of the next start. Failing each one in turn
+  # MULTICORE_POSIX_FAIL_ALLOC=n fails the n-th allocation of the next start. Failing each one in turn
   # (the first, the middle ones, the last) must leave nothing behind: the block count afterwards
   # is exactly that of a clean start.
   def test_a_failed_allocation_raises_no_memory_and_leaves_nothing_behind
     n = 1
     while n <= blocks
-      ENV["MULTICORE_HOST_FAIL_ALLOC"] = n.to_s
+      ENV["MULTICORE_POSIX_FAIL_ALLOC"] = n.to_s
       e = failure { Multicore.run(:add, 1, 2) }
       assert e.is_a?(Multicore::NoMemory)
       assert e.is_a?(Multicore::Error)
       assert_false Multicore.running?
       n += 1
     end
-    ENV["MULTICORE_HOST_FAIL_ALLOC"] = "0"
+    ENV["MULTICORE_POSIX_FAIL_ALLOC"] = "0"
     assert_equal 3, Multicore.run(:add, 1, 2)
     assert_equal blocks, Multicore.run(:live_allocs)
   end

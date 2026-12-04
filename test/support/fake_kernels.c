@@ -1,7 +1,7 @@
 /* Hand-written kernel table for the host tests. It speaks the same wire as the
  * table sendairk03 generates (one MessagePack array of arguments in, one
  * MessagePack value out, a status or a byte count returned), so the gem is
- * tested without suppify or spinel. Compiled into the host build only. */
+ * tested without suppify or spinel. Compiled into the POSIX build only. */
 #define _POSIX_C_SOURCE 200809L
 #include <string.h>
 #include <time.h>
@@ -350,13 +350,13 @@ k_stamp(const uint8_t *in, int32_t in_len, uint8_t *out, int32_t out_cap)
   return write_int(++fake_stamp, out, out_cap);
 }
 
-/* live_allocs() -> allocations the host port holds right now (the job slots: 1 while running) */
-extern int multicore_host_live_allocs(void);
+/* live_allocs() -> allocations the posix port holds right now (the job slots: 1 while running) */
+extern int multicore_posix_live_allocs(void);
 static int32_t
 k_live_allocs(const uint8_t *in, int32_t in_len, uint8_t *out, int32_t out_cap)
 {
   (void)in; (void)in_len;
-  return write_int(multicore_host_live_allocs(), out, out_cap);
+  return write_int(multicore_posix_live_allocs(), out, out_cap);
 }
 
 /* init_calls() -> how many times a kernel's init has run */

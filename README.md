@@ -19,7 +19,7 @@ person, not the runtime: an ordinary Ruby method, typed once, checked against
 a CRuby oracle before it ever reaches a board — not a second Ruby VM running
 somewhere you can't see it.
 
-> **Status.** The Ruby API and the C contract are settled. The `host` port is
+> **Status.** The Ruby API and the C contract are settled. The `posix` port is
 > tested on the mruby VM, the mruby/c VM, and the 32-bit mruby VM with
 > `mruby-bigint`. Checking the `esp32` port (M5Stack Chain DualKey) and the
 > `rp2040` port (Raspberry Pi Pico 2 W) against a CRuby oracle on hardware is
@@ -261,7 +261,7 @@ On esp32 the start logs (tag `multicore`) the heap headroom before it allocates,
 largest free block (`heap_caps_get_largest_free_block(MALLOC_CAP_8BIT)`), the free heap and the minimum
 free heap ever, next to the bytes the slots and the task stack need. When the start fails for lack of
 memory it logs one line at error level naming what failed (the job slots, or the task stack) with the
-requested bytes and the same three figures. The host and rp2040 ports log nothing.
+requested bytes and the same three figures. The posix and rp2040 ports log nothing.
 
 `Multicore.in_cap`, `Multicore.out_cap` and `Multicore.queue_depth`
 return the values a build was made with.
@@ -270,7 +270,7 @@ return the values a build was made with.
 
 | Port | Worker | Notes |
 |---|---|---|
-| `host` | a pthread | compiled into libmruby; runs the fake kernels; `MULTICORE_HOST_CORE_BUSY=1` in the environment makes the start report `CoreBusy`; `MULTICORE_HOST_FAIL_ALLOC=1` makes every allocation fail (`NoMemory`) |
+| `posix` | a pthread | compiled into libmruby; runs the fake kernels; `MULTICORE_POSIX_CORE_BUSY=1` in the environment makes the start report `CoreBusy`; `MULTICORE_POSIX_FAIL_ALLOC=1` makes every allocation fail (`NoMemory`) |
 | `esp32` | a FreeRTOS task pinned to core 1 | woken with a task notification |
 | `rp2040` | pico-sdk core 1 | RAM resident loop and dispatch (`__not_in_flash_func`); shared-RAM state flags and `__dmb()`; `__sev()` / `__wfe()` as the doorbell |
 
@@ -314,7 +314,7 @@ mrblib/multicore.rb            Multicore, Job, the signature walker, the excepti
 include/multicore.h            C contract (build constants, kernel table, submit / poll / result)
 include/multicore_engine.h     job slots and the worker step, shared by every port
 src/multicore.c                per-VM dispatch (src/mruby/, src/mrubyc/)
-ports/host/                    pthread worker
+ports/posix/                   pthread worker
 ports/esp32/                   FreeRTOS task on core 1
 ports/rp2040/                  pico-sdk core 1
 test/support/fake_kernels.c    the hand-written table the host tests run against
@@ -327,9 +327,9 @@ The Ruby layer stays inside the mruby/c subset.
 ## Development
 
 The host tests run through the PicoRuby harness (picotest) on the mruby VM, the mruby/c VM and the
-32-bit mruby VM with `mruby-bigint`, with the pthread port and the fake kernels. `test/c/run.sh` builds `test/c/engine_test.c` against the host port
+32-bit mruby VM with `mruby-bigint`, with the pthread port and the fake kernels. `test/c/run.sh` builds `test/c/engine_test.c` against the posix port
 and runs it under ThreadSanitizer and AddressSanitizer: start / close cycles, the allocation failure
-path and close while a kernel runs, with the host port counting live allocations.
+path and close while a kernel runs, with the posix port counting live allocations.
 
 ## License
 
