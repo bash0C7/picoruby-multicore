@@ -398,6 +398,10 @@ SIGNED_ECHO(strhash, "(untyped) -> Hash[String, Integer]")
 SIGNED_ECHO(symkeys_strvals, "(untyped) -> Hash[Symbol, String]")
 SIGNED_ECHO(poly, "(untyped) -> untyped")
 
+struct mrb_state;
+void mrb_multicore_fake_kernels_gem_init(struct mrb_state *mrb) { (void)mrb; }
+void mrb_multicore_fake_kernels_gem_final(struct mrb_state *mrb) { (void)mrb; }
+
 #define K(n) { #n, k_##n, fake_signature, fake_init, fake_error_message }
 #define KS(n) { #n, k_##n, sig_##n, fake_init, fake_error_message }
 const multicore_kernel_t multicore_kernels[] = {

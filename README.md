@@ -74,8 +74,8 @@ one (empty when there are no kernels), in which case every call raises
 `Multicore::UnknownKernel`. A firmware link without it fails with
 `undefined reference to `multicore_kernels'` (GNU ld) or
 `Undefined symbols ... "_multicore_kernels"` (Apple ld), referenced from
-`mc_find_kernel` and `MULTICORE_signature` in `ports/<board>/multicore.c`. Built alone (the host tests)
-the table is a hand-written set of fake kernels in `test/support/fake_kernels.c`.
+`mc_find_kernel` and `MULTICORE_signature` in `ports/<board>/multicore.c`. The host tests take the
+table from the `test/support` gem, a hand-written set of fake kernels in `test/support/fake_kernels.c`.
 
 ### run, spawn, value
 
@@ -270,7 +270,7 @@ return the values a build was made with.
 
 | Port | Worker | Notes |
 |---|---|---|
-| `posix` | a pthread | compiled into libmruby; runs the fake kernels; `MULTICORE_POSIX_CORE_BUSY=1` in the environment makes the start report `CoreBusy`; `MULTICORE_POSIX_FAIL_ALLOC=1` makes every allocation fail (`NoMemory`) |
+| `posix` | a pthread | compiled into libmruby; `MULTICORE_POSIX_CORE_BUSY=1` in the environment makes the start report `CoreBusy`; `MULTICORE_POSIX_FAIL_ALLOC=1` makes every allocation fail (`NoMemory`) |
 | `esp32` | a FreeRTOS task pinned to core 1 | woken with a task notification |
 | `rp2040` | pico-sdk core 1 | RAM resident loop and dispatch (`__not_in_flash_func`); shared-RAM state flags and `__dmb()`; `__sev()` / `__wfe()` as the doorbell |
 
@@ -317,7 +317,7 @@ src/multicore.c                per-VM dispatch (src/mruby/, src/mrubyc/)
 ports/posix/                   pthread worker
 ports/esp32/                   FreeRTOS task on core 1
 ports/rp2040/                  pico-sdk core 1
-test/support/fake_kernels.c    the hand-written table the host tests run against
+test/support/                  the gem with the hand-written table the host tests run against
 ```
 
 The C side never raises: it returns a status, a String or nil, and the Ruby
@@ -327,7 +327,8 @@ The Ruby layer stays inside the mruby/c subset.
 ## Development
 
 The host tests run through the PicoRuby harness (picotest) on the mruby VM, the mruby/c VM and the
-32-bit mruby VM with `mruby-bigint`, with the pthread port and the fake kernels. `test/c/run.sh` builds `test/c/engine_test.c` against the posix port
+32-bit mruby VM with `mruby-bigint`, with the pthread port and the fake kernels: the test build
+configuration adds `conf.gem gemdir: 'test/support'` next to this gem. `test/c/run.sh` builds `test/c/engine_test.c` against the posix port
 and runs it under ThreadSanitizer and AddressSanitizer: start / close cycles, the allocation failure
 path and close while a kernel runs, with the posix port counting live allocations.
 
