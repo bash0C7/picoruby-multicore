@@ -19,11 +19,10 @@ person, not the runtime: an ordinary Ruby method, typed once, checked against
 a CRuby oracle before it ever reaches a board — not a second Ruby VM running
 somewhere you can't see it.
 
-> **Status.** The Ruby API and the C contract are settled. The `posix` port is
-> tested on the mruby VM, the mruby/c VM, and the 32-bit mruby VM with
-> `mruby-bigint`. Checking the `esp32` port (M5Stack Chain DualKey) and the
-> `rp2040` port (Raspberry Pi Pico 2 W) against a CRuby oracle on hardware is
-> tracked in [#1](https://github.com/bash0C7/picoruby-multicore/issues/1).
+> **Status.** The Ruby API and the C contract are settled. Checking the
+> `esp32` port (M5Stack Chain DualKey) and the `rp2040` port (Raspberry Pi
+> Pico 2 W) against a CRuby oracle on hardware is tracked in
+> [#1](https://github.com/bash0C7/picoruby-multicore/issues/1).
 
 ## Installation
 
@@ -35,9 +34,11 @@ conf.gem github: 'bash0C7/picoruby-multicore', branch: 'main'
 conf.gem gemdir: '/path/to/picoruby-multicore'
 ```
 
-The ports compile with a board SDK's include paths, so a firmware build adds
-`ports/<board>/multicore.c` to its own source list (ESP-IDF `SRCS`, the CMake
-source list on RP2350) rather than to libmruby.
+On `posix` this gem compiles the pthread port itself. A board port compiles with
+the board SDK's include paths, so the firmware build adds
+`ports/<board>/multicore.c` to its own source list (an ESP-IDF component's
+`SRCS`, the CMake source list on rp2040) rather than to libmruby.
+`examples/esp32` and `examples/rp2040` are such builds.
 
 ## Dependencies
 
@@ -65,13 +66,13 @@ using the second core, that call raises `Multicore::CoreBusy`.
 ### Where the kernels come from
 
 `:scale_sum`, `:dbl` and the other names are kernels a build registers in a
-table (`multicore_kernels`, see `include/multicore.h`). A build such as
-sendairk03 generates the table from `kernels/*.rb`, where each top-level `def`
-carries its types as inline RBS. This gem only calls what is in the table.
+table (`multicore_kernels`, see [The kernel table](#the-kernel-table)) that a gem
+of the build provides. The table is generated from typed Ruby methods compiled
+with spinel and wrapped with suppify, or written by hand, as `examples/kernels`
+is. This gem only calls what is in the table.
 
-**A build must provide `multicore_kernels`.** The gem has no default table. sendairk03 always emits
-one (empty when there are no kernels), in which case every call raises
-`Multicore::UnknownKernel`. A firmware link without it fails with
+**A build must provide `multicore_kernels`.** The gem has no default table. A table with only the
+terminating entry makes every call raise `Multicore::UnknownKernel`. A firmware link without it fails with
 `undefined reference to `multicore_kernels'` (GNU ld) or
 `Undefined symbols ... "_multicore_kernels"` (Apple ld), referenced from
 `mc_find_kernel` and `MULTICORE_signature` in `ports/<board>/multicore.c`. The host tests take the
@@ -97,81 +98,29 @@ table from the `test/support` gem, a hand-written set of fake kernels in `test/s
 argument whose only key is `:timeout_ms` therefore cannot be the last argument.
 A `timeout_ms` is below 2^30 (about 12 days); a larger one never expires.
 
-## Walkthrough: a kernel on ESP32 (Chain DualKey)
+## Examples
 
-This walks through the whole path from a Ruby method to a value that came back from the other core,
-on an ESP32 (M5Stack Chain DualKey, ESP-IDF).
+`examples/app.rb` is a PicoRuby app that uses this gem: it requires
+`multicore`, calls the kernels of `examples/kernels` (a gem with a hand-written
+kernel table) with `run`, `spawn` and `open`, and rescues the exceptions they
+raise. Each example builds PicoRuby with this gem and those kernels for one
+platform, runs `app.rb` there and compares what it prints with
+`examples/expected.txt`.
 
-### 1. Write the kernel
+| Example | Where `app.rb` runs |
+|---|---|
+| `examples/posix` | PicoRuby for this machine |
+| `examples/esp32` | a firmware for ESP32-S3, on QEMU |
+| `examples/rp2040` | a firmware for Raspberry Pi Pico 2 W, on the board |
 
-A kernel is a top-level Ruby method with its types spelled out as inline RBS on the line above it:
+`rake examples:<platform>` runs an example on both VMs, and
+`rake examples:<platform>:<vm>` (`mruby` or `mrubyc`) on one.
 
-```ruby
-# n-th Fibonacci number mod 1_000_000_007, so it stays inside the kernel's Integer width.
-#: (Integer) -> Integer
-def fib(n)
-  a = 0
-  b = 1
-  i = 0
-  while i < n
-    t = (a + b) % 1_000_000_007
-    a = b
-    b = t
-    i += 1
-  end
-  a
-end
-```
-
-It is ordinary Ruby: run it under CRuby first and check the answer before it ever reaches a board.
-
-### 2. Compile it into a `multicore_kernels` table
-
-This gem does not compile Ruby itself; a build turns `.rb` kernel files into native code with
-[spinel](https://github.com/matz/spinel) and wraps them into the `multicore_kernels` table (see
-[The kernel table](#the-kernel-table) below) with [suppify](https://github.com/bash0C7/suppify). A
-worked, tested setup for this step is `bash0C7/sendairk03`'s `docs/kernels.md`: drop the file under a
-`kernels/` directory, and its `rake esp32:build` finds it, builds it, and links the generated gem in —
-no separate command to remember.
-
-### 3. Add this gem and its ESP32 port to the firmware
-
-In the build configuration:
-
-```ruby
-conf.gem github: 'bash0C7/picoruby-multicore', branch: 'main'
-```
-
-In the ESP-IDF component's `CMakeLists.txt`, add `ports/esp32/multicore.c` to `idf_component_register`'s
-`SRCS` (next to the other picoruby port sources it already lists):
-
-```cmake
-idf_component_register(
-    SRCS
-    # ...
-    ${MULTICORE_GEM_DIR}/ports/esp32/multicore.c
-    # ...
-)
-```
-
-### 4. Call it from Ruby
-
-```ruby
-require "multicore"
-
-puts "fib(40) => #{Multicore.run(:fib, 40).inspect}"
-```
-
-### 5. Flash it and read the answer
-
-Flash the firmware and run the app. On Chain DualKey hardware this line prints:
-
-```
-fib(40) => 102334155
-```
-
-The worker started on core 1 for this call and freed its job slot afterward; `Multicore.run` blocked
-the calling task until the value came back.
+A board firmware holds PicoRuby with `picoruby-machine`, this gem and the
+example kernels, and `examples/board/run_app.c` starts the VM on `app.rb`
+compiled into it. The QEMU output of the esp32 example is in
+`build/esp32-<vm>/uart.log`. On a Pico 2 W, flash the `.uf2` the rp2040 task
+prints and read the output from the USB serial port.
 
 ## Types
 
@@ -296,6 +245,7 @@ typedef struct {
   int32_t (*call)(const uint8_t *in, int32_t in_len, uint8_t *out, int32_t out_cap);
   const char *(*signature)(void);
   void (*init)(void);
+  const char *(*error_message)(void);
 } multicore_kernel_t;
 extern const multicore_kernel_t multicore_kernels[];   /* last entry: all NULL */
 ```
@@ -308,6 +258,11 @@ the signature), `-2` (output buffer too small), `-3` (the kernel raised) or `-4`
 `error_message` returns the message of the exception a call that answered `-3` raised. The worker calls
 it after such a call and hands the text to Ruby as the `Multicore::KernelError` message.
 
+A gem that carries only a table takes a name without the `picoruby-` prefix (on mruby/c,
+picoruby-require registers an `mrbc_<gem>_init` for a `picoruby-` gem with C sources) and defines
+empty `mrb_<gem>_gem_init` and `mrb_<gem>_gem_final` (the mruby VM calls them for every gem with C
+sources). `examples/kernels` and `test/support` are such gems.
+
 ## Layout
 
 ```
@@ -319,6 +274,9 @@ ports/posix/                   pthread worker
 ports/esp32/                   FreeRTOS task on core 1
 ports/rp2040/                  pico-sdk core 1
 test/support/                  the gem with the hand-written table the host tests run against
+test/build_config/             the PicoRuby builds the tests run on
+examples/                      app.rb, its kernel table and each platform's build
+.github/workflows/ci.yml       the tests and the examples on every push
 ```
 
 The C side never raises: it returns a status, a String or nil, and the Ruby
@@ -327,11 +285,19 @@ The Ruby layer stays inside the mruby/c subset.
 
 ## Development
 
-The host tests run through the PicoRuby harness (picotest) on the mruby VM, the mruby/c VM and the
-32-bit mruby VM with `mruby-bigint`, with the pthread port and the fake kernels: the test build
-configuration adds `conf.gem gemdir: 'test/support'` next to this gem. `test/c/run.sh` builds `test/c/engine_test.c` against the posix port
-and runs it under ThreadSanitizer and AddressSanitizer: start / close cycles, the allocation failure
-path and close while a kernel runs, with the posix port counting live allocations.
+The tasks need Ruby, Rake and a C compiler, and the tests also need OpenSSL;
+the 32-bit tests need Linux with gcc-multilib. The esp32 example needs ESP-IDF
+with Espressif's QEMU (`idf_tools.py install qemu-xtensa`), run after
+`. $IDF_PATH/export.sh`. The rp2040 example needs `arm-none-eabi-gcc`, newlib
+and CMake.
+
+```sh
+rake -T    # the test and example tasks
+```
+
+The tasks fetch PicoRuby, picoruby-picotest-parallel and pico-sdk into
+`build/`; `PICORUBY_DIR` and `PICOTEST_PARALLEL_DIR` name existing checkouts
+instead.
 
 ## License
 

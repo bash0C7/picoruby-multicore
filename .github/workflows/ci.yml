@@ -1,0 +1,70 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        config: [picoruby, picoruby-int32, femtoruby, picoruby32]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '4.0'
+      - if: matrix.config == 'picoruby32'
+        run: sudo apt-get update && sudo apt-get install -y gcc-multilib
+      - run: rake test:${{ matrix.config }}
+
+  test-c:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '4.0'
+      - run: rake test:c
+
+  posix:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        vm: [mruby, mrubyc]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '4.0'
+      - run: rake examples:posix:${{ matrix.vm }}
+
+  esp32:
+    runs-on: ubuntu-latest
+    container: espressif/idf:v5.5.4
+    strategy:
+      fail-fast: false
+      matrix:
+        vm: [mruby, mrubyc]
+    steps:
+      - uses: actions/checkout@v4
+      - shell: bash
+        run: . $IDF_PATH/export.sh && rake examples:esp32:${{ matrix.vm }}
+
+  rp2040:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        vm: [mruby, mrubyc]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '4.0'
+      - run: sudo apt-get update && sudo apt-get install -y gcc-arm-none-eabi libnewlib-arm-none-eabi
+      - run: rake examples:rp2040:${{ matrix.vm }}

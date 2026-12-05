@@ -1,0 +1,10 @@
+scale_sum([1, 2, 3], 10) = 60
+fib(40) = 102334155
+fib(30) = 832040
+dbl([1.5, -0.25]) = [3.0, -0.5]
+running after open = false
+parity(7) = :odd
+div(7, 2) = 3
+div(7, 0) raised Multicore::KernelError: div: divided by 0
+sqrt(2) raised Multicore::UnknownKernel: unknown kernel sqrt (registered: scale_sum, fib, dbl, parity, div)
+running after close = false
