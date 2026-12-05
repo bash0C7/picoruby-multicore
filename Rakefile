@@ -1,15 +1,17 @@
 require 'json'
 
 PICORUBY_COMMIT = 'd7953f109e3856b588ce7883b7ac702f63a2aec7'
-PICORUBY_SUBMODULES = %w[
-  mrbgems/mruby-bin-mrbc
-  mrbgems/mruby-compiler
-  mrbgems/mruby-compiler/lib/prism
-  mrbgems/picoruby-mruby/lib/mruby
-  mrbgems/picoruby-mrubyc/lib/mrubyc
-  mrbgems/picoruby-machine/lib/estalloc
-  mrbgems/picoruby-littlefs/lib/littlefs
-]
+PICORUBY_SUBMODULES = {
+  '.' => %w[
+    mrbgems/mruby-bin-mrbc
+    mrbgems/mruby-compiler
+    mrbgems/picoruby-mruby/lib/mruby
+    mrbgems/picoruby-mrubyc/lib/mrubyc
+    mrbgems/picoruby-machine/lib/estalloc
+    mrbgems/picoruby-littlefs/lib/littlefs
+  ],
+  'mrbgems/mruby-compiler' => %w[lib/prism]
+}
 PICOTEST_PARALLEL_COMMIT = '4f5b9da2580d0db589ac41de9c24d3db81d532f6'
 
 BUILD = File.join(__dir__, 'build')
@@ -22,11 +24,13 @@ VMS = { 'mruby' => 'picoruby', 'mrubyc' => 'femtoruby' }
 TEST_BUILDS = { 'picoruby' => 'picoruby', 'picoruby-int32' => 'picoruby', 'femtoruby' => 'femtoruby', 'picoruby32' => 'picoruby' }
 QEMU_TIMEOUT = 120
 
-def fetch(repo, commit, dir, submodules = [])
+def fetch(repo, commit, dir, submodules = {})
   sh 'git', 'init', '-q', dir
   sh 'git', '-C', dir, 'fetch', '-q', '--depth', '1', repo, commit
   sh 'git', '-C', dir, 'checkout', '-q', 'FETCH_HEAD'
-  submodules.each { |path| sh 'git', '-C', dir, 'submodule', 'update', '--init', '--depth', '1', path }
+  submodules.each do |parent, paths|
+    paths.each { |path| sh 'git', '-C', File.join(dir, parent), 'submodule', 'update', '--init', '--depth', '1', path }
+  end
 end
 
 file(PICORUBY) { fetch('https://github.com/picoruby/picoruby.git', PICORUBY_COMMIT, PICORUBY, PICORUBY_SUBMODULES) }
