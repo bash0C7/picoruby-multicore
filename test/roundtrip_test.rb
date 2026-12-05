@@ -2,6 +2,12 @@
 # bytes it was given, so what these tests see is what the Ruby layer encodes
 # and decodes. Runs on both VMs (mruby and mruby/c), so it sticks to the mruby/c subset.
 class RoundtripTest < Picotest::Test
+  WIDE_INTEGERS = begin
+    0x40000000 * 4 > 0
+  rescue RangeError
+    false
+  end
+
   def teardown
     Multicore.close
   end
@@ -47,8 +53,6 @@ class RoundtripTest < Picotest::Test
     assert_equal [0xcc, 0x80], encoded(128)
     assert_equal [0xcd, 0x01, 0x2c], encoded(300)
     assert_equal [0xce, 0x00, 0x01, 0x00, 0x00], encoded(65536)
-    assert_equal [0xcf, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00], encoded(1 << 32)
-    assert_equal [0xd3, 0xff, 0xff, 0xff, 0xfe, 0xff, 0xff, 0xff, 0xff], encoded(-(1 << 32) - 1)
     assert_equal [0xcb, 0x3f, 0xf8, 0, 0, 0, 0, 0, 0], encoded(1.5)
     assert_equal [0xa0], encoded("")
     assert_equal [0xa1, 0x61], encoded("a")
@@ -57,15 +61,19 @@ class RoundtripTest < Picotest::Test
     assert_equal [0x81, 0xa1, 0x61, 0x01], encoded({"a" => 1})
   end
 
+  def test_wide_integers_go_out_in_the_msgpack_wire_format
+    return unless WIDE_INTEGERS
+    assert_equal [0xcf, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00], encoded(1 << 32)
+    assert_equal [0xd3, 0xff, 0xff, 0xff, 0xfe, 0xff, 0xff, 0xff, 0xff], encoded(-(1 << 32) - 1)
+  end
+
   def test_every_msgpack_form_a_kernel_may_answer_with_is_read
     assert_equal 255, decoded([0xcc, 0xff])
     assert_equal 65535, decoded([0xcd, 0xff, 0xff])
-    assert_equal 4294967295, decoded([0xce, 0xff, 0xff, 0xff, 0xff])
     assert_equal(-2, decoded([0xd0, 0xfe]))
     assert_equal(-2, decoded([0xd1, 0xff, 0xfe]))
     assert_equal(-2, decoded([0xd2, 0xff, 0xff, 0xff, 0xfe]))
     assert_equal(-2, decoded([0xd3, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xfe]))
-    assert_equal((1 << 40) + 5, decoded([0xd3, 0, 0, 1, 0, 0, 0, 0, 5]))
     assert_equal 1.5, decoded([0xca, 0x3f, 0xc0, 0x00, 0x00])
     assert_equal 1.5, decoded([0xcb, 0x3f, 0xf8, 0, 0, 0, 0, 0, 0])
     assert_equal "ab", decoded([0xc4, 0x02, 0x61, 0x62])
@@ -74,15 +82,39 @@ class RoundtripTest < Picotest::Test
     assert_equal({"a" => 1}, decoded([0xde, 0x00, 0x01, 0xa1, 0x61, 0x01]))
   end
 
+  def test_wide_msgpack_integers_are_read
+    return unless WIDE_INTEGERS
+    assert_equal 4294967295, decoded([0xce, 0xff, 0xff, 0xff, 0xff])
+    assert_equal((1 << 40) + 5, decoded([0xd3, 0, 0, 1, 0, 0, 0, 0, 5]))
+  end
+
+  def test_an_integer_the_vm_cannot_hold_is_a_range_error
+    return if WIDE_INTEGERS
+    e = nil
+    begin
+      decoded([0xce, 0xff, 0xff, 0xff, 0xff])
+    rescue RangeError => err
+      e = err
+    end
+    assert e.is_a?(RangeError)
+  end
+
   def test_integers_survive_at_every_width
     [0, 1, 127, 128, 255, 256, 32767, 32768, 65535, 65536, -1, -32, -33, -128, -129,
-     -32768, -32769, 2147483647, 2147483648, -2147483648, -2147483649,
-     (1 << 40) + 5, -(1 << 40) - 5, 1 << 62].each do |v|
+     -32768, -32769, 2147483647, -2147483648].each do |v|
+      assert_equal v, echo(v)
+    end
+  end
+
+  def test_wide_integers_survive
+    return unless WIDE_INTEGERS
+    [2147483648, -2147483649, (1 << 40) + 5, -(1 << 40) - 5, 1 << 62].each do |v|
       assert_equal v, echo(v)
     end
   end
 
   def test_the_largest_and_smallest_integer
+    return unless WIDE_INTEGERS
     max = 9223372036854775807
     assert_equal max, echo(max)
     min = -9223372036854775807 - 1
@@ -170,7 +202,7 @@ class RoundtripTest < Picotest::Test
 
   def test_several_arguments
     assert_equal 5, Multicore.run(:add, 2, 3)
-    assert_equal(-7 + (1 << 40), Multicore.run(:add, -7, 1 << 40))
+    assert_equal(-7 + (1 << 40), Multicore.run(:add, -7, 1 << 40)) if WIDE_INTEGERS
     assert_equal 60, Multicore.run(:scale_sum, [1, 2, 3], 10)
     assert_equal [[2], "日本", 1], Multicore.run(:reverse, [1, "日本", [2]])
     assert_equal({"a" => 2, "b" => 3}, Multicore.run(:bump, {"a" => 1, "b" => 2}))

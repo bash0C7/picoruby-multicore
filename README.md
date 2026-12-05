@@ -95,6 +95,7 @@ table from the `test/support` gem, a hand-written set of fake kernels in `test/s
 
 `run` reads `timeout_ms` from a trailing `{ timeout_ms: n }` Hash. A Hash
 argument whose only key is `:timeout_ms` therefore cannot be the last argument.
+A `timeout_ms` is below 2^30 (about 12 days); a larger one never expires.
 
 ## Walkthrough: a kernel on ESP32 (Chain DualKey)
 

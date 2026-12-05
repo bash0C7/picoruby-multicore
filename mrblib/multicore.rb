@@ -251,10 +251,10 @@ class Multicore
       started = @mc._now_ms
       spins = 0
       while !done?
-        if timeout_ms && ((@mc._now_ms - started) & 0xffffffff) >= timeout_ms
+        if timeout_ms && ((@mc._now_ms - started) & 0x3fffffff) >= timeout_ms
           raise Multicore::Timeout, "#{@name} did not finish within #{timeout_ms} ms"
         end
-        spins += 1
+        spins += 1 if spins <= 50
         sleep_ms(1) if spins > 50
       end
       self

@@ -117,7 +117,7 @@ c_multicore__limits(mrbc_vm *vm, mrbc_value *v, int argc)
 static void
 c_multicore__now_ms(mrbc_vm *vm, mrbc_value *v, int argc)
 {
-  SET_INT_RETURN((mrbc_int_t)MULTICORE_now_ms());
+  SET_INT_RETURN((mrbc_int_t)(MULTICORE_now_ms() & 0x3fffffff));
 }
 
 void

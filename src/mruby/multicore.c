@@ -117,7 +117,7 @@ mrb_multicore__limits(mrb_state *mrb, mrb_value self)
 static mrb_value
 mrb_multicore__now_ms(mrb_state *mrb, mrb_value self)
 {
-  return mrb_fixnum_value((mrb_int)MULTICORE_now_ms());
+  return mrb_fixnum_value((mrb_int)(MULTICORE_now_ms() & 0x3fffffff));
 }
 
 void

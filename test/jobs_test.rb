@@ -35,7 +35,7 @@ class JobsTest < Picotest::Test
     job = Multicore.spawn(:slow, 200)
     t0 = Multicore.core._now_ms
     finished = job.done?
-    elapsed = Multicore.core._now_ms - t0
+    elapsed = (Multicore.core._now_ms - t0) & 0x3fffffff
     assert_false finished
     assert elapsed < 100
     assert_nil job.value
