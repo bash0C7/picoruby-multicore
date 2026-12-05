@@ -258,10 +258,8 @@ the signature), `-2` (output buffer too small), `-3` (the kernel raised) or `-4`
 `error_message` returns the message of the exception a call that answered `-3` raised. The worker calls
 it after such a call and hands the text to Ruby as the `Multicore::KernelError` message.
 
-A gem that carries only a table takes a name without the `picoruby-` prefix (on mruby/c,
-picoruby-require registers an `mrbc_<gem>_init` for a `picoruby-` gem with C sources) and defines
-empty `mrb_<gem>_gem_init` and `mrb_<gem>_gem_final` (the mruby VM calls them for every gem with C
-sources). `examples/kernels` and `test/support` are such gems.
+A gem that carries only a table takes a name without the `picoruby-` prefix and defines empty
+`mrb_<gem>_gem_init` and `mrb_<gem>_gem_final`. `examples/kernels` and `test/support` are such gems.
 
 ## Layout
 
@@ -296,8 +294,8 @@ rake -T    # the test and example tasks
 ```
 
 The tasks fetch PicoRuby, picoruby-picotest-parallel and pico-sdk into
-`build/`; `PICORUBY_DIR` and `PICOTEST_PARALLEL_DIR` name existing checkouts
-instead.
+`build/`; the environment variables `PICORUBY_DIR` and `PICOTEST_PARALLEL_DIR`
+name existing checkouts instead.
 
 ## License
 
