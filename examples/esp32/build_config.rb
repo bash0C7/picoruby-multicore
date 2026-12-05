@@ -1,6 +1,6 @@
 vm = ENV.fetch('PICORB_VM', 'mruby')
 
-MRuby::CrossBuild.new("multicore-esp32-#{vm}") do |conf|
+MRuby::CrossBuild.new(ENV.fetch('BOARD_TARGET', "multicore-esp32-#{vm}")) do |conf|
   conf.toolchain :gcc
   conf.cc.command = 'xtensa-esp32s3-elf-gcc'
   conf.linker.command = 'xtensa-esp32s3-elf-ld'
@@ -27,5 +27,5 @@ MRuby::CrossBuild.new("multicore-esp32-#{vm}") do |conf|
   conf.gembox 'minimum'
   conf.gem core: 'picoruby-machine'
   conf.gem gemdir: File.expand_path('../..', __dir__)
-  conf.gem gemdir: File.expand_path('../kernels', __dir__)
+  conf.gem gemdir: ENV.fetch('KERNELS_GEM', File.expand_path('../kernels', __dir__))
 end

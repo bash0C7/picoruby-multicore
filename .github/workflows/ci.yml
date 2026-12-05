@@ -43,6 +43,15 @@ jobs:
           ruby-version: '4.0'
       - run: rake examples:posix:${{ matrix.vm }}
 
+  suppify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '4.0'
+      - run: rake test:suppify examples:suppify:posix
+
   esp32:
     runs-on: ubuntu-latest
     container: espressif/idf:v5.5.4
@@ -53,7 +62,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - shell: bash
-        run: . $IDF_PATH/export.sh && rake examples:esp32:${{ matrix.vm }}
+        run: . $IDF_PATH/export.sh && rake examples:esp32:${{ matrix.vm }} examples:suppify:esp32:${{ matrix.vm }}
 
   rp2040:
     runs-on: ubuntu-latest

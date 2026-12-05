@@ -29,9 +29,9 @@
 #endif
 
 /* The kernel table. The firmware build must define `multicore_kernels`:
- * sendairk03's scripts/kernels_build.rb generates it (picoruby-kernel_registry),
- * empty when there are no kernels. The last entry is all NULL. There is no
- * default, so a build without the table fails to link. */
+ * suppify/glue.rb generates it over a spinel kernel, or a gem writes it by hand
+ * (examples/kernels). The last entry is all NULL. There is no default, so a
+ * build without the table fails to link. */
 typedef int32_t (*multicore_kernel_fn)(const uint8_t *in, int32_t in_len, uint8_t *out, int32_t out_cap);
 typedef struct {
   const char *name;                    /* method name ("scale_sum") */

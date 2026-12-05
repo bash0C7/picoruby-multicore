@@ -52,7 +52,19 @@ the kernel's signature says `Symbol`, and as a String elsewhere.
 
 The kernels come from a `multicore_kernels` table that a gem of the build
 provides; the build fails to link without one. `include/multicore.h` defines
-the table, and `examples/kernels` is a hand-written one.
+the table, and `examples/kernels` is a hand-written one that reads and writes
+its MessagePack with `include/multicore_wire.h`.
+
+[suppify](https://github.com/bash0C7/suppify) writes the table for a Ruby
+kernel compiled by spinel. Give it this repository's `suppify/glue.rb` and a
+worker, and add the gem it writes to the build:
+
+```sh
+ruby suppify.rb kernel.rb Calc.fib Calc.half -o calc --workers 1 --glue /path/to/picoruby-multicore/suppify/glue.rb
+```
+
+Each method is a kernel by its name (`Multicore.run(:fib, 40)`), with the
+method's RBS type as its signature.
 
 ### Exceptions
 
@@ -94,6 +106,12 @@ results; each example runs it and compares the output with
 | `examples/esp32` | an ESP32-S3 firmware, on QEMU |
 | `examples/rp2040` | a Raspberry Pi Pico 2 W firmware, on the board |
 
+`examples/suppify` runs its own `app.rb` against the spinel kernel
+`examples/suppify/kernel.rb`, on PicoRuby for this machine and in the ESP32-S3
+firmware on QEMU, and compares the output with `examples/suppify/expected.txt`;
+`rake examples:suppify:posix` and `rake examples:suppify:esp32` run it on both
+VMs.
+
 `rake examples:<platform>` runs one on both VMs. The esp32 output is in
 `build/esp32-<vm>/uart.log`. On a Pico 2 W, flash the `.uf2` the task prints and
 read the USB serial port.
@@ -101,7 +119,8 @@ read the USB serial port.
 ## Development
 
 The tasks need Ruby and a C compiler, and the tests also need OpenSSL; the
-32-bit tests need Linux with gcc-multilib. The
+32-bit tests need Linux with gcc-multilib. The suppify test and example fetch
+suppify at its pinned commit and build spinel at the commit suppify pins. The
 esp32 example needs ESP-IDF with its QEMU (`idf_tools.py install qemu-xtensa`,
 then `. $IDF_PATH/export.sh`); the rp2040 example needs `arm-none-eabi-gcc` and
 CMake.
