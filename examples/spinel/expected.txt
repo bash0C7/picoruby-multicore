@@ -1,5 +1,6 @@
 fib(40) = 102334155
 fib(30) = 832040
+fib(30) on the VM = 832040
 half(5.0) = 2.5
 greet("core") = "hi, core"
 div(7, 2) = 3

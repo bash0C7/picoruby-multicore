@@ -1,9 +1,11 @@
 require 'multicore'
+require 'calc'
 
 short = Multicore.spawn(:fib, 30)
 long = Multicore.spawn(:fib, 40)
 puts "fib(40) = #{long.value}"
 puts "fib(30) = #{short.value}"
+puts "fib(30) on the VM = #{Calc.fib(30)}"
 
 puts "half(5.0) = #{Multicore.run(:half, 5.0)}"
 puts "greet(\"core\") = #{Multicore.run(:greet, 'core').inspect}"

@@ -29,7 +29,7 @@
 #endif
 
 /* The kernel table. The firmware build must define `multicore_kernels`:
- * suppify/glue.rb generates it over a spinel kernel, or a gem writes it by hand
+ * spinel/kernel.rb generates it over a spinel kernel, or a gem writes it by hand
  * (examples/kernels). The last entry is all NULL. There is no default, so a
  * build without the table fails to link. */
 typedef int32_t (*multicore_kernel_fn)(const uint8_t *in, int32_t in_len, uint8_t *out, int32_t out_cap);

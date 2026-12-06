@@ -1,7 +1,7 @@
 /* Hand-written kernel table for the host tests. It speaks the same wire as the
- * table suppify/glue.rb generates (one MessagePack array of arguments in, one
+ * table spinel/kernel.rb generates (one MessagePack array of arguments in, one
  * MessagePack value out, a status or a byte count returned), so the gem is
- * tested without suppify or spinel. Compiled into the POSIX build only. */
+ * tested without spinel-mrbgem or spinel. Compiled into the POSIX build only. */
 #define _POSIX_C_SOURCE 200809L
 #include <string.h>
 #include <time.h>
