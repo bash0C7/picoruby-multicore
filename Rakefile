@@ -1,5 +1,6 @@
 require 'etc'
 require 'json'
+require_relative 'spinel/kernel'
 
 PICORUBY_COMMIT = 'd7953f109e3856b588ce7883b7ac702f63a2aec7'
 PICORUBY_SUBMODULES = {
@@ -14,16 +15,15 @@ PICORUBY_SUBMODULES = {
   'mrbgems/mruby-compiler' => %w[lib/prism]
 }
 PICOTEST_PARALLEL_COMMIT = '4f5b9da2580d0db589ac41de9c24d3db81d532f6'
-SUPPIFY_COMMIT = '0ba002864b5700f6943c2b6c14f77f4a26762bd5'
-SUPPIFY_ENTRIES = %w[Calc.fib Calc.half Calc.greet Calc.div]
+SPINEL_ENTRIES = %w[Calc.fib Calc.half Calc.greet Calc.div]
 
 BUILD = File.join(__dir__, 'build')
 EXAMPLES = File.join(__dir__, 'examples')
 PICORUBY = ENV.fetch('PICORUBY_DIR', File.join(BUILD, 'picoruby'))
 PICOTEST_PARALLEL = ENV.fetch('PICOTEST_PARALLEL_DIR', File.join(BUILD, 'picoruby-picotest-parallel'))
 PICO_SDK = File.join(PICORUBY, 'mrbgems/picoruby-r2p2/lib/pico-sdk')
-SUPPIFY = ENV.fetch('SUPPIFY_DIR', File.join(BUILD, 'suppify'))
-SPINEL = File.join(ENV.fetch('SPINEL_DIR', File.join(BUILD, 'spinel')), 'spinel')
+SPINEL_MRBGEM = ENV.fetch('SPINEL_MRBGEM_DIR', File.join(BUILD, "spinel-mrbgem-#{MulticoreSpinel::COMMIT}"))
+SPINEL = File.join(ENV.fetch('SPINEL_DIR', File.join(BUILD, "spinel-for-spinel-mrbgem-#{MulticoreSpinel::COMMIT}")), 'spinel')
 VMS = { 'mruby' => 'picoruby', 'mrubyc' => 'femtoruby' }
 TEST_BUILDS = { 'picoruby' => 'picoruby', 'picoruby-int32' => 'picoruby', 'femtoruby' => 'femtoruby', 'picoruby32' => 'picoruby' }
 QEMU_TIMEOUT = 120
@@ -39,11 +39,11 @@ end
 
 file(PICORUBY) { fetch('https://github.com/picoruby/picoruby.git', PICORUBY_COMMIT, PICORUBY, PICORUBY_SUBMODULES) }
 file(PICOTEST_PARALLEL) { fetch('https://github.com/bash0C7/picoruby-picotest-parallel.git', PICOTEST_PARALLEL_COMMIT, PICOTEST_PARALLEL) }
-file(SUPPIFY) { fetch('https://github.com/bash0C7/suppify.git', SUPPIFY_COMMIT, SUPPIFY) }
+file(SPINEL_MRBGEM) { fetch(MulticoreSpinel::REPO, MulticoreSpinel::COMMIT, SPINEL_MRBGEM) }
 file(SPINEL) do
-  Rake::Task[SUPPIFY].invoke
+  Rake::Task[SPINEL_MRBGEM].invoke
   dir = File.dirname(SPINEL)
-  fetch('https://github.com/matz/spinel.git', File.read(File.join(SUPPIFY, 'spinel.pin')).strip, dir)
+  fetch('https://github.com/matz/spinel.git', File.read(File.join(SPINEL_MRBGEM, 'spinel.pin')).strip, dir)
   sh 'make', '-C', dir, 'deps'
   sh 'make', '-C', dir, "-j#{Etc.nprocessors}"
 end
@@ -69,11 +69,11 @@ def build_board(platform, vm, name: platform, env: {})
   out
 end
 
-def suppify_gem
-  gems = File.join(BUILD, 'suppify-gems')
-  sh({ 'SPINEL' => SPINEL }, FileUtils::RUBY, File.join(SUPPIFY, 'suppify.rb'), File.join(EXAMPLES, 'suppify/kernel.rb'),
-     *SUPPIFY_ENTRIES, '-o', 'calc', '-d', gems, '--workers', '1', '--glue', File.join(__dir__, 'suppify/glue.rb'))
-  File.join(gems, 'picoruby-calc')
+def spinel_env
+  gems = File.join(BUILD, 'spinel-gems')
+  sh({ 'SPINEL' => SPINEL }, FileUtils::RUBY, File.join(SPINEL_MRBGEM, 'spinel-mrbgem.rb'), File.join(EXAMPLES, 'spinel/kernel.rb'),
+     *SPINEL_ENTRIES, '-o', 'calc', '-d', gems)
+  { 'SPINEL' => SPINEL, 'SPINEL_MRBGEM_DIR' => SPINEL_MRBGEM, 'SPINEL_VM_GEM' => File.join(gems, 'picoruby-calc') }
 end
 
 def run_esp32(label, out, expected)
@@ -134,9 +134,9 @@ namespace :test do
     sh File.join(__dir__, 'test/c/run.sh')
   end
 
-  desc 'Call the kernel table suppify/glue.rb generates over a spinel kernel from test/suppify/host.c'
-  task suppify: [SUPPIFY, SPINEL] do
-    sh FileUtils::RUBY, File.join(__dir__, 'test/suppify/run.rb'), SUPPIFY, SPINEL, File.join(BUILD, 'tmp', 'suppify')
+  desc 'Call the kernel table spinel/kernel.rb writes over a spinel kernel from test/spinel/host.c'
+  task spinel: [SPINEL_MRBGEM, SPINEL] do
+    sh FileUtils::RUBY, File.join(__dir__, 'test/spinel/run.rb'), SPINEL_MRBGEM, SPINEL, File.join(BUILD, 'tmp', 'spinel')
   end
 end
 
@@ -153,35 +153,35 @@ namespace :examples do
     end
   end
 
-  namespace :suppify do
+  namespace :spinel do
     namespace :posix do
       VMS.each do |vm, bin|
-        desc "Run examples/suppify/app.rb against the spinel kernel suppify wraps with suppify/glue.rb, on PicoRuby for this machine on the #{vm} VM"
-        task vm => [PICORUBY, SUPPIFY, SPINEL] do
-          gem = suppify_gem
-          sh({ 'MRUBY_CONFIG' => File.join(EXAMPLES, 'suppify/build_config.rb'), 'PICORB_VM' => vm, 'SPINEL' => SPINEL,
-               'SUPPIFY_GEM' => gem }, 'rake', '-C', PICORUBY, 'all')
-          output = IO.popen([File.join(PICORUBY, "build/multicore-suppify-#{vm}/bin", bin), File.join(EXAMPLES, 'suppify/app.rb')],
+        desc "Run examples/spinel/app.rb, with the kernels spec.kernel builds from examples/spinel/kernel.rb, on PicoRuby for this machine on the #{vm} VM"
+        task vm => [PICORUBY, SPINEL_MRBGEM, SPINEL] do
+          env = spinel_env.merge('MRUBY_CONFIG' => File.join(EXAMPLES, 'spinel/build_config.rb'), 'PICORB_VM' => vm)
+          sh(env, 'rake', '-C', PICORUBY, 'all')
+          output = IO.popen([File.join(PICORUBY, "build/multicore-spinel-#{vm}/bin", bin), File.join(EXAMPLES, 'spinel/app.rb')],
                             err: [:child, :out], &:read)
-          check "suppify posix #{vm}", output, File.join(EXAMPLES, 'suppify/expected.txt')
+          check "spinel posix #{vm}", output, File.join(EXAMPLES, 'spinel/expected.txt')
         end
       end
     end
 
     namespace :esp32 do
       VMS.each_key do |vm|
-        desc "Build the ESP32-S3 firmware that runs examples/suppify/app.rb on the #{vm} VM, run it on QEMU and compare its output with examples/suppify/expected.txt (needs the ESP-IDF environment)"
-        task vm => [PICORUBY, SUPPIFY, SPINEL] do
-          env = { 'KERNELS_GEM' => suppify_gem, 'BOARD_APP' => File.join(EXAMPLES, 'suppify/app.rb'), 'SPINEL' => SPINEL }
-          out = build_board('esp32', vm, name: 'esp32-suppify', env:)
-          run_esp32("suppify esp32 #{vm}", out, File.join(EXAMPLES, 'suppify/expected.txt'))
+        desc "Build the ESP32-S3 firmware that runs examples/spinel/app.rb on the #{vm} VM, run it on QEMU and compare its output with examples/spinel/expected.txt (needs the ESP-IDF environment)"
+        task vm => [PICORUBY, SPINEL_MRBGEM, SPINEL] do
+          env = spinel_env.merge('SPINEL_KERNEL' => File.join(EXAMPLES, 'spinel/kernel.rb'), 'SPINEL_ENTRIES' => SPINEL_ENTRIES.join(','),
+                                 'BOARD_APP' => File.join(EXAMPLES, 'spinel/app.rb'))
+          out = build_board('esp32', vm, name: 'esp32-spinel', env:)
+          run_esp32("spinel esp32 #{vm}", out, File.join(EXAMPLES, 'spinel/expected.txt'))
         end
       end
     end
 
     %w[posix esp32].each do |platform|
-      desc "Run the suppify example on #{platform}, on both VMs"
-      task platform => VMS.keys.map { |vm| "examples:suppify:#{platform}:#{vm}" }
+      desc "Run the spinel example on #{platform}, on both VMs"
+      task platform => VMS.keys.map { |vm| "examples:spinel:#{platform}:#{vm}" }
     end
   end
 

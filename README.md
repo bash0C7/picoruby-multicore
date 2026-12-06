@@ -50,21 +50,31 @@ the kernel's signature says `Symbol`, and as a String elsewhere.
 
 ### Kernels
 
-The kernels come from a `multicore_kernels` table that a gem of the build
-provides; the build fails to link without one. `include/multicore.h` defines
-the table, and `examples/kernels` is a hand-written one that reads and writes
-its MessagePack with `include/multicore_wire.h`.
+The kernels come from a `multicore_kernels` table; the build fails to link
+without one. `include/multicore.h` defines the table. It comes from one of:
 
-[suppify](https://github.com/bash0C7/suppify) writes the table for a Ruby
-kernel compiled by spinel. Give it this repository's `suppify/glue.rb` and a
-worker, and add the gem it writes to the build:
+- **A Ruby kernel compiled by [spinel](https://github.com/matz/spinel)**: name
+  the kernel file and its methods where the build config adds this gem.
 
-```sh
-ruby suppify.rb kernel.rb Calc.fib Calc.half -o calc --workers 1 --glue /path/to/picoruby-multicore/suppify/glue.rb
-```
+  ```ruby
+  conf.gem github: 'bash0C7/picoruby-multicore', branch: 'main' do |spec|
+    spec.kernel '/path/to/kernel.rb', %w[Calc.fib Calc.half]
+  end
+  ```
 
-Each method is a kernel by its name (`Multicore.run(:fib, 40)`), with the
-method's RBS type as its signature.
+  The kernel is a module of `def self.` methods, each typed with an inline
+  `#:` RBS comment (see `examples/spinel/kernel.rb`). Each method is a kernel
+  by its name (`Multicore.run(:fib, 40)`), with its RBS type as its
+  signature; two modules cannot have methods of one name. The build compiles
+  the kernel with spinel for its own C compiler, through
+  [spinel-mrbgem](https://github.com/bash0C7/spinel-mrbgem) at the commit
+  `spinel/kernel.rb` pins, and needs spinel (`SPINEL` or `PATH`) at the commit
+  spinel-mrbgem pins. The worker's copy of the kernel and of spinel's runtime
+  keeps only `multicore_kernels` global, so a spinel-mrbgem gem of the same
+  kernel, written by spinel-mrbgem at that commit, can give the VM its own copy
+  in the same build.
+- **A gem written by hand**: `examples/kernels` is one; it reads and writes its
+  MessagePack with `include/multicore_wire.h`.
 
 ### Exceptions
 
@@ -106,11 +116,12 @@ results; each example runs it and compares the output with
 | `examples/esp32` | an ESP32-S3 firmware, on QEMU |
 | `examples/rp2040` | a Raspberry Pi Pico 2 W firmware, on the board |
 
-`examples/suppify` runs its own `app.rb` against the spinel kernel
-`examples/suppify/kernel.rb`, on PicoRuby for this machine and in the ESP32-S3
-firmware on QEMU, and compares the output with `examples/suppify/expected.txt`;
-`rake examples:suppify:posix` and `rake examples:suppify:esp32` run it on both
-VMs.
+`examples/spinel` runs its own `app.rb`, on PicoRuby for this machine and in
+the ESP32-S3 firmware on QEMU, and compares the output with
+`examples/spinel/expected.txt`. Its kernels come from `spec.kernel` over
+`examples/spinel/kernel.rb`, and the VM also calls the same kernel through a
+spinel-mrbgem gem. `rake examples:spinel:posix` and
+`rake examples:spinel:esp32` run it on both VMs.
 
 `rake examples:<platform>` runs one on both VMs. The esp32 output is in
 `build/esp32-<vm>/uart.log`. On a Pico 2 W, flash the `.uf2` the task prints and
@@ -119,11 +130,11 @@ read the USB serial port.
 ## Development
 
 The tasks need Ruby and a C compiler, and the tests also need OpenSSL; the
-32-bit tests need Linux with gcc-multilib. The suppify test and example fetch
-suppify at its pinned commit and build spinel at the commit suppify pins. The
-esp32 example needs ESP-IDF with its QEMU (`idf_tools.py install qemu-xtensa`,
-then `. $IDF_PATH/export.sh`); the rp2040 example needs `arm-none-eabi-gcc` and
-CMake.
+32-bit tests need Linux with gcc-multilib. The spinel test and example fetch
+spinel-mrbgem at its pinned commit and build spinel at the commit spinel-mrbgem
+pins. The esp32 example needs ESP-IDF with its QEMU
+(`idf_tools.py install qemu-xtensa`, then `. $IDF_PATH/export.sh`); the rp2040
+example needs `arm-none-eabi-gcc` and CMake.
 
 ```sh
 rake -T    # the test and example tasks

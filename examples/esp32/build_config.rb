@@ -26,6 +26,13 @@ MRuby::CrossBuild.new(ENV.fetch('BOARD_TARGET', "multicore-esp32-#{vm}")) do |co
   end
   conf.gembox 'minimum'
   conf.gem core: 'picoruby-machine'
-  conf.gem gemdir: File.expand_path('../..', __dir__)
-  conf.gem gemdir: ENV.fetch('KERNELS_GEM', File.expand_path('../kernels', __dir__))
+  if (kernel = ENV['SPINEL_KERNEL'])
+    conf.gem gemdir: File.expand_path('../..', __dir__) do |spec|
+      spec.kernel kernel, ENV.fetch('SPINEL_ENTRIES').split(',')
+    end
+    conf.gem gemdir: ENV.fetch('SPINEL_VM_GEM')
+  else
+    conf.gem gemdir: File.expand_path('../..', __dir__)
+    conf.gem gemdir: File.expand_path('../kernels', __dir__)
+  end
 end
