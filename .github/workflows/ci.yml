@@ -61,6 +61,7 @@ jobs:
         vm: [mruby, mrubyc]
     steps:
       - uses: actions/checkout@v4
+      - run: apt-get update && apt-get install -y ruby-dev && gem install --no-document prism
       - shell: bash
         run: . $IDF_PATH/export.sh && rake examples:esp32:${{ matrix.vm }} examples:suppify:esp32:${{ matrix.vm }}
 
