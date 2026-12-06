@@ -1,0 +1,30 @@
+kernel add (Integer, Integer) -> Integer
+kernel half (Float) -> Float
+kernel greet (String) -> String
+kernel even? (Integer) -> bool
+kernel check (Integer) -> Integer
+kernel nully () -> String
+kernel blen (String) -> Integer
+kernel ignore (Integer) -> nil
+kernel slot (Integer) -> Float
+kernel count (Integer) -> Integer
+add 1: 05
+greet 10: a9 68 69 2c 20 77 6f 72 6c 64
+half 9: cb 3f f8 00 00 00 00 00 00
+half32 9: cb 3f f8 00 00 00 00 00 00
+even? 1: c3
+check raised -3 negative
+nully 4: a3 61 00 62
+blen 1: 04
+ignore 1: c0
+slot 9: cb 3f e0 00 00 00 00 00 00
+slot nil raised -3 can't convert nil into Float
+count nil raised -3 no implicit conversion of nil into Integer
+greet16 46: d9 2c [hi, ]
+big raised -3 integer overflow in +
+huge -4
+short -1
+extra -1
+not an array -1
+negative -1 -1
+nospace -2
